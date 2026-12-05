@@ -1,10 +1,14 @@
 "use client";
 
 import { formatNaira } from "@/lib/format";
-import type { InvoiceData } from "@/lib/storage";
+import type { AccountDetails, InvoiceData } from "@/lib/storage";
 
 type ItemField = "description" | "qty" | "unitPrice";
-type StringInvoiceField = Exclude<keyof InvoiceData, "items">;
+type StringInvoiceField = Exclude<
+  keyof InvoiceData,
+  "items" | "notes" | "account" | "showAccount" | "showAcceptance"
+>;
+type NoteField = "title" | "content";
 
 interface InvoiceFormProps {
   data: InvoiceData;
@@ -13,6 +17,12 @@ interface InvoiceFormProps {
   onAddItem: () => void;
   onRemoveItem: (id: number) => void;
   onMoveItem: (id: number, direction: "up" | "down") => void;
+  onAddNote: () => void;
+  onNoteField: (id: number, field: NoteField, value: string) => void;
+  onRemoveNote: (id: number) => void;
+  onAccountField: (field: keyof AccountDetails, value: string) => void;
+  onToggleAccount: (value: boolean) => void;
+  onToggleAcceptance: (value: boolean) => void;
 }
 
 export default function InvoiceForm({
@@ -22,8 +32,23 @@ export default function InvoiceForm({
   onAddItem,
   onRemoveItem,
   onMoveItem,
+  onAddNote,
+  onNoteField,
+  onRemoveNote,
+  onAccountField,
+  onToggleAccount,
+  onToggleAcceptance,
 }: InvoiceFormProps) {
-  const { title, customerName, customerAddress, items } = data;
+  const {
+    title,
+    customerName,
+    customerAddress,
+    items,
+    notes = [],
+    account,
+    showAccount = true,
+    showAcceptance = false,
+  } = data;
   const total = items.reduce((s, it) => s + (Number(it.amount) || 0), 0);
 
   return (
@@ -161,6 +186,124 @@ export default function InvoiceForm({
             ₦{formatNaira(total)}
           </span>
         </div>
+      </section>
+
+      {/* Additional notes (warranty, payment terms, etc.) */}
+      <section>
+        <SectionLabel>Additional notes</SectionLabel>
+        <p className="mt-1 text-xs text-muted">
+          Optional. e.g. Warranty coverage, Payment terms, Important notes.
+        </p>
+
+        {notes.length > 0 && (
+          <div className="mt-3 space-y-2">
+            {notes.map((n, idx) => (
+              <div
+                key={n.id}
+                className="rounded-xl border border-line bg-surface/60 p-3"
+              >
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="text-xs font-700 text-forest">
+                    Note {idx + 1}
+                  </span>
+                  <button
+                    onClick={() => onRemoveNote(n.id)}
+                    aria-label={`Remove note ${idx + 1}`}
+                    className="flex h-6 w-6 items-center justify-center rounded text-sm text-muted transition hover:bg-red-50 hover:text-red-600"
+                  >
+                    ×
+                  </button>
+                </div>
+                <input
+                  value={n.title}
+                  onChange={(e) => onNoteField(n.id, "title", e.target.value)}
+                  placeholder="Title, e.g. Payment terms"
+                  className="w-full rounded-lg border border-line bg-panel px-3 py-2 text-sm font-600 outline-none transition focus:border-forest focus:ring-2 focus:ring-forest/15"
+                />
+                <textarea
+                  value={n.content}
+                  onChange={(e) => onNoteField(n.id, "content", e.target.value)}
+                  rows={3}
+                  placeholder="Details. Press Enter for a new line."
+                  className="mt-2 w-full resize-y rounded-lg border border-line bg-panel px-3 py-2.5 text-sm outline-none transition focus:border-forest focus:ring-2 focus:ring-forest/15"
+                />
+              </div>
+            ))}
+          </div>
+        )}
+
+        <button
+          onClick={onAddNote}
+          className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-dashed border-line px-3 py-2 text-sm font-500 text-forest transition hover:border-forest hover:bg-forest/5"
+        >
+          <span className="text-base leading-none">+</span> Add note
+        </button>
+      </section>
+
+      {/* Account details */}
+      <section>
+        <SectionLabel>Account details</SectionLabel>
+        <p className="mt-1 text-xs text-muted">
+          Optional. Remembered on this device for your next invoice.
+        </p>
+        <label className="mt-3 flex cursor-pointer items-center gap-3">
+          <input
+            type="checkbox"
+            checked={showAccount}
+            onChange={(e) => onToggleAccount(e.target.checked)}
+            className="h-4 w-4 accent-forest"
+          />
+          <span className="text-sm text-ink">Show on this invoice</span>
+        </label>
+        <div
+          className={`mt-3 grid grid-cols-2 gap-3 transition ${
+            showAccount ? "" : "opacity-50"
+          }`}
+        >
+          <Field
+            label="Bank name"
+            value={account?.bankName ?? ""}
+            onChange={(v) => onAccountField("bankName", v)}
+            placeholder="Sterling Bank"
+          />
+          <Field
+            label="Account name"
+            value={account?.accountName ?? ""}
+            onChange={(v) => onAccountField("accountName", v)}
+            placeholder="KifmaalTech Limited"
+          />
+          <Field
+            label="Account number"
+            value={account?.accountNumber ?? ""}
+            onChange={(v) => onAccountField("accountNumber", v)}
+            placeholder="0123456789"
+          />
+          <Field
+            label="VAT number"
+            value={account?.vatNumber ?? ""}
+            onChange={(v) => onAccountField("vatNumber", v)}
+            placeholder="Optional"
+          />
+        </div>
+      </section>
+
+      {/* Customer acceptance */}
+      <section>
+        <SectionLabel>Customer acceptance</SectionLabel>
+        <label className="mt-3 flex cursor-pointer items-start gap-3 rounded-xl border border-line bg-surface/60 p-3">
+          <input
+            type="checkbox"
+            checked={showAcceptance}
+            onChange={(e) => onToggleAcceptance(e.target.checked)}
+            className="mt-0.5 h-4 w-4 accent-forest"
+          />
+          <span className="text-sm text-ink">
+            Add customer signature &amp; date lines
+            <span className="mt-0.5 block text-xs text-muted">
+              For quotes the customer signs to approve.
+            </span>
+          </span>
+        </label>
       </section>
     </div>
   );

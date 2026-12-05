@@ -20,7 +20,33 @@ const InvoicePreview = forwardRef<HTMLDivElement, InvoicePreviewProps>(
       customerName,
       customerAddress,
       items = [],
+      notes = [],
+      account,
+      showAccount = true,
+      showAcceptance = false,
     } = data;
+
+    // Account rows with a value; an empty block is not shown at all.
+    const accountRows = (
+      [
+        ["Bank Name", account?.bankName],
+        ["Account Name", account?.accountName],
+        ["Account No", account?.accountNumber],
+        ["VAT No", account?.vatNumber],
+      ] as const
+    ).filter(([, v]) => v?.trim());
+    const hasAccount = showAccount && accountRows.length > 0;
+
+    // Only notes with something typed in are shown on the invoice.
+    const filledNotes = notes.filter(
+      (n) => n.title.trim() || n.content.trim(),
+    );
+    // Max three per row; four is laid out as a 2×2 grid.
+    const noteCols =
+      filledNotes.length === 4 ? 2 : Math.min(filledNotes.length, 3);
+    // If the last row is short, stretch its final note to fill the row so
+    // the bordered box stays a clean rectangle.
+    const lastRowRemainder = noteCols ? filledNotes.length % noteCols : 0;
 
     const total = items.reduce((sum, it) => sum + (Number(it.amount) || 0), 0);
 
@@ -162,6 +188,80 @@ const InvoicePreview = forwardRef<HTMLDivElement, InvoicePreviewProps>(
               {amountToWords(total)}
             </p>
           </div>
+
+          {/* Additional notes */}
+          {filledNotes.length > 0 && (
+            <div
+              className="break-inside-avoid mt-5 grid border-l border-t border-line"
+              style={{
+                gridTemplateColumns: `repeat(${noteCols}, minmax(0, 1fr))`,
+              }}
+            >
+              {filledNotes.map((n, i) => {
+                const isLast = i === filledNotes.length - 1;
+                const span =
+                  isLast && lastRowRemainder
+                    ? noteCols - lastRowRemainder + 1
+                    : 1;
+                return (
+                  <section
+                    key={n.id}
+                    className="min-w-0 border-b border-r border-line px-3 py-2.5"
+                    style={span > 1 ? { gridColumn: `span ${span}` } : undefined}
+                  >
+                    {n.title.trim() && (
+                      <p className="text-[10px] font-600 uppercase tracking-[0.18em] text-forest">
+                        {n.title}
+                      </p>
+                    )}
+                    {n.content.trim() && (
+                      <p className="break-words mt-1 whitespace-pre-line text-[12px] leading-relaxed text-ink">
+                        {n.content}
+                      </p>
+                    )}
+                  </section>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Account details + customer acceptance */}
+          {(hasAccount || showAcceptance) && (
+            <div className="break-inside-avoid mt-5 grid grid-cols-2 gap-6">
+              {hasAccount && (
+                <section>
+                  <p className="text-[10px] font-600 uppercase tracking-[0.18em] text-forest">
+                    Account details
+                  </p>
+                  <div className="mt-1.5 space-y-1 text-[12px] text-ink">
+                    {accountRows.map(([label, value]) => (
+                      <p key={label}>
+                        <span className="font-600">{label}:</span>{" "}
+                        <span className="tnum">{value}</span>
+                      </p>
+                    ))}
+                  </div>
+                </section>
+              )}
+              {showAcceptance && (
+                <section className={hasAccount ? undefined : "col-start-2"}>
+                  <p className="text-[10px] font-600 uppercase tracking-[0.18em] text-forest">
+                    Customer acceptance &amp; approval
+                  </p>
+                  <div className="mt-6 flex items-end gap-3 text-[12px] text-ink">
+                    <div className="flex flex-1 items-end gap-2">
+                      <span>Signature:</span>
+                      <span className="h-4 flex-1 border-b border-ink" />
+                    </div>
+                    <div className="flex w-32 items-end gap-2">
+                      <span>Date:</span>
+                      <span className="h-4 flex-1 border-b border-ink" />
+                    </div>
+                  </div>
+                </section>
+              )}
+            </div>
+          )}
 
           <footer className="mt-8 flex items-end justify-between border-t border-line pt-4">
             <p className="text-[11px] leading-relaxed text-muted">

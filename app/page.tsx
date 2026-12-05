@@ -5,13 +5,25 @@ import InvoicePreview from "@/components/InvoicePreview";
 import LoginGate, { useAuth } from "@/components/LoginGate";
 import { parseAmount } from "@/lib/format";
 import { generateInvoiceNumber } from "@/lib/invoiceNumber";
-import type { InvoiceData, InvoiceRecord } from "@/lib/storage";
-import { deleteInvoice, loadInvoices, saveInvoice } from "@/lib/storage";
+import type { AccountDetails, InvoiceData, InvoiceRecord } from "@/lib/storage";
+import {
+  deleteInvoice,
+  emptyAccount,
+  loadAccountDetails,
+  loadInvoices,
+  saveAccountDetails,
+  saveInvoice,
+} from "@/lib/storage";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useReactToPrint } from "react-to-print";
 
 type ItemField = "description" | "qty" | "unitPrice";
-type StringInvoiceField = Exclude<keyof InvoiceData, "items">;
+type StringInvoiceField = Exclude<
+  keyof InvoiceData,
+  "items" | "notes" | "account" | "showAccount" | "showAcceptance"
+>;
+type NoteField = "title" | "content";
+type AccountField = keyof AccountDetails;
 
 let idCounter = 1;
 const newItem = () => ({
@@ -22,6 +34,9 @@ const newItem = () => ({
   unitPriceInput: "",
   amount: 0,
 });
+
+let noteIdCounter = 1;
+const newNote = () => ({ id: noteIdCounter++, title: "", content: "" });
 
 const todayString = () => new Date().toLocaleDateString("en-GB"); // dd/mm/yyyy
 
@@ -43,6 +58,10 @@ export default function Page() {
     customerName: "",
     customerAddress: "",
     items: [newItem()],
+    notes: [],
+    account: emptyAccount(),
+    showAccount: true,
+    showAcceptance: false,
   });
   const [recents, setRecents] = useState<InvoiceRecord[]>([]);
   const [showRecents, setShowRecents] = useState(false);
@@ -81,6 +100,7 @@ export default function Page() {
       ...d,
       invoiceNumber: generateInvoiceNumber(),
       date: todayString(),
+      account: loadAccountDetails(),
     }));
     setRecents(loadInvoices());
   }, []);
@@ -139,6 +159,38 @@ export default function Page() {
       return { ...d, items };
     });
 
+  // --- additional notes ---
+  const onAddNote = () =>
+    setData((d) => ({ ...d, notes: [...(d.notes ?? []), newNote()] }));
+
+  const onNoteField = (id: number, field: NoteField, value: string) =>
+    setData((d) => ({
+      ...d,
+      notes: (d.notes ?? []).map((n) =>
+        n.id === id ? { ...n, [field]: value } : n,
+      ),
+    }));
+
+  const onRemoveNote = (id: number) =>
+    setData((d) => ({
+      ...d,
+      notes: (d.notes ?? []).filter((n) => n.id !== id),
+    }));
+
+  // --- account details / acceptance ---
+  const onAccountField = (field: AccountField, value: string) =>
+    setData((d) => {
+      const account = { ...emptyAccount(), ...d.account, [field]: value };
+      saveAccountDetails(account);
+      return { ...d, account };
+    });
+
+  const onToggleAccount = (value: boolean) =>
+    setData((d) => ({ ...d, showAccount: value }));
+
+  const onToggleAcceptance = (value: boolean) =>
+    setData((d) => ({ ...d, showAcceptance: value }));
+
   // --- print / pdf ---
   // copyStyles:false skips trying to load the Next.js CSS bundle (which
   // fails cross-origin on mobile dev). pageStyle is self-contained CSS that
@@ -162,6 +214,9 @@ export default function Page() {
       }
       table { border-collapse: collapse; }
       img { display: block; }
+      /* Same reset Tailwind applies on screen, so the PDF spacing matches
+         the preview (browsers otherwise add 1em margins to p/h/dl/dd). */
+      p, h1, h2, h3, h4, h5, h6, dl, dd, figure { margin: 0; }
 
       /* Custom non-Tailwind utilities */
       .tnum { font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; }
@@ -181,12 +236,14 @@ export default function Page() {
       .text-ink   { color: #0C1A12; }
       .text-muted { color: #6E7B72; }
       .text-solar { color: #F5A524; }
+      .text-forest { color: #0B3D2E; }
       .text-white\/75 { color: rgba(255,255,255,0.75); }
       .text-white\/65 { color: rgba(255,255,255,0.65); }
       .text-white\/60 { color: rgba(255,255,255,0.60); }
       .text-white\/90 { color: rgba(255,255,255,0.90); }
       .border-forest { border-color: #0B3D2E; }
       .border-line   { border-color: #E7E2D6; }
+      .border-ink    { border-color: #0C1A12; }
 
       /* Layout */
       .relative { position: relative; }
@@ -202,6 +259,10 @@ export default function Page() {
       .justify-between { justify-content: space-between; }
       .justify-end     { justify-content: flex-end; }
       .shrink-0 { flex-shrink: 0; }
+      .flex-1   { flex: 1 1 0%; }
+      .col-start-2 { grid-column-start: 2; }
+      .gap-4 { gap: 1rem; }
+      .h-4   { height: 1rem; }
       .gap-2 { gap: 0.5rem; }
       .gap-3 { gap: 0.75rem; }
       .gap-6 { gap: 1.5rem; }
@@ -224,6 +285,7 @@ export default function Page() {
 
       /* Spacing */
       .px-4  { padding-left: 1rem;    padding-right: 1rem; }
+      .px-3  { padding-left: 0.75rem; padding-right: 0.75rem; }
       .px-8  { padding-left: 2rem;    padding-right: 2rem; }
       .py-2  { padding-top: 0.5rem;   padding-bottom: 0.5rem; }
       .py-2\.5 { padding-top: 0.625rem; padding-bottom: 0.625rem; }
@@ -237,6 +299,7 @@ export default function Page() {
       .mt-0\.5 { margin-top: 0.125rem; }
       .mt-3  { margin-top: 0.75rem; }
       .mt-5  { margin-top: 1.25rem; }
+      .mt-6  { margin-top: 1.5rem; }
       .mt-7  { margin-top: 1.75rem; }
       .mt-8  { margin-top: 2rem; }
       .mb-1  { margin-bottom: 0.25rem; }
@@ -273,6 +336,8 @@ export default function Page() {
       .border-b   { border-bottom-width: 1px; border-bottom-style: solid; }
       .border-b-2 { border-bottom-width: 2px; border-bottom-style: solid; }
       .border-t   { border-top-width: 1px; border-top-style: solid; border-top-color: #E7E2D6; }
+      .border-l   { border-left-width: 1px; border-left-style: solid; }
+      .border-r   { border-right-width: 1px; border-right-style: solid; }
       .border-collapse { border-collapse: collapse; }
       .rounded-lg { border-radius: 0.5rem; }
 
@@ -280,6 +345,9 @@ export default function Page() {
       .opacity-50  { opacity: 0.5; }
       .align-top   { vertical-align: top; }
       .object-contain { object-fit: contain; }
+      .break-inside-avoid { break-inside: avoid; page-break-inside: avoid; }
+      .min-w-0 { min-width: 0; }
+      .break-words { overflow-wrap: break-word; }
       .translate-x-8  { transform: translateX(2rem); }
     `,
   });
@@ -301,6 +369,10 @@ export default function Page() {
       customerName: "",
       customerAddress: "",
       items: [newItem()],
+      notes: [],
+      account: loadAccountDetails(),
+      showAccount: true,
+      showAcceptance: false,
     });
     setShowRecents(false);
   };
@@ -314,7 +386,8 @@ export default function Page() {
       unitPriceInput:
         it.unitPriceInput ?? (it.unitPrice ? String(it.unitPrice) : ""),
     }));
-    setData({ ...record, items: items.length ? items : [newItem()] });
+    const notes = (record.notes || []).map((n) => ({ ...n, id: noteIdCounter++ }));
+    setData({ ...record, items: items.length ? items : [newItem()], notes });
     setShowRecents(false);
     setMobileView("preview");
   };
@@ -437,6 +510,12 @@ export default function Page() {
                 onAddItem={onAddItem}
                 onRemoveItem={onRemoveItem}
                 onMoveItem={onMoveItem}
+                onAddNote={onAddNote}
+                onNoteField={onNoteField}
+                onRemoveNote={onRemoveNote}
+                onAccountField={onAccountField}
+                onToggleAccount={onToggleAccount}
+                onToggleAcceptance={onToggleAcceptance}
               />
             </div>
           </div>
